@@ -1,0 +1,113 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "Contoso Internal AI",
+    "identifier": "did:web:contoso.com",
+    "documentationUrl": "https://ard.contoso.com/docs"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:contoso.com:platform:azure-deploy",
+      "displayName": "Azure Deploy Skill",
+      "type": "application/ai-skill",
+      "url": "https://github.com/contoso/skills/tree/main/azure-deploy",
+      "description": "Prepare and deploy applications to Azure following Contoso landing-zone and Bicep standards.",
+      "tags": ["devops", "azure", "deployment"],
+      "capabilities": ["BicepAuthoring", "ContainerAppsDeploy", "InfraValidation"],
+      "representativeQueries": [
+        "deploy this app to Azure",
+        "prepare infra with our bicep standards",
+        "ship my service to Azure Container Apps"
+      ],
+      "version": "1.4.0",
+      "updatedAt": "2026-05-12T09:30:00Z"
+    },
+    {
+      "identifier": "urn:air:contoso.com:server:github",
+      "displayName": "GitHub MCP Server",
+      "type": "application/mcp-server-card+json",
+      "url": "https://api.contoso.com/mcp/github.json",
+      "description": "Internal MCP server exposing approved GitHub operations: issues, pull requests, code search.",
+      "tags": ["github", "scm", "developer-tools"],
+      "capabilities": ["IssueTool", "PullRequestTool", "CodeSearchTool"],
+      "representativeQueries": [
+        "open a pull request for my branch",
+        "search our codebase for a function",
+        "file a GitHub issue from this bug"
+      ],
+      "version": "2.1.0",
+      "updatedAt": "2026-06-01T14:05:00Z"
+    },
+    {
+      "identifier": "urn:air:contoso.com:agent:expense-concierge",
+      "displayName": "Expense Concierge (A2A)",
+      "type": "application/a2a-agent-card+json",
+      "url": "https://api.contoso.com/agents/expense-concierge.json",
+      "description": "Files, categorizes, and tracks corporate travel and expense reports against policy.",
+      "tags": ["finance", "expenses", "travel"],
+      "representativeQueries": [
+        "file my travel expense report",
+        "is this dinner within per-diem policy",
+        "track the status of my reimbursement"
+      ],
+      "version": "0.9.2",
+      "updatedAt": "2026-04-22T11:00:00Z",
+      "trustManifest": {
+        "identity": "spiffe://contoso.com/finance/expense-concierge",
+        "identityType": "spiffe",
+        "attestations": [
+          {
+            "type": "SOC2-Type2",
+            "uri": "https://trust.contoso.com/reports/soc2.pdf",
+            "mediaType": "application/pdf"
+          }
+        ]
+      }
+    },
+    {
+      "identifier": "urn:air:contoso.com:server:knowledge-base",
+      "displayName": "Knowledge Base Search MCP",
+      "type": "application/mcp-server-card+json",
+      "url": "https://api.contoso.com/mcp/knowledge-base.json",
+      "description": "Semantic search over Contoso internal wikis, runbooks, and architecture decision records.",
+      "tags": ["search", "knowledge", "documentation"],
+      "capabilities": ["WikiSearchTool", "RunbookLookupTool"],
+      "representativeQueries": [
+        "find our incident runbook for database failover",
+        "what is our standard for API versioning",
+        "search the wiki for onboarding docs"
+      ],
+      "version": "1.0.0",
+      "updatedAt": "2026-06-18T08:45:00Z"
+    },
+    {
+      "identifier": "urn:air:contoso.com:skill:pptx-creator",
+      "displayName": "Brand Deck Builder",
+      "type": "application/ai-skill",
+      "url": "https://github.com/contoso/skills/tree/main/pptx-creator",
+      "description": "Create on-brand PowerPoint presentations that follow Contoso visual identity guidelines.",
+      "tags": ["productivity", "documents", "branding"],
+      "representativeQueries": [
+        "build a slide deck for the quarterly review",
+        "make a branded presentation from these notes"
+      ],
+      "version": "3.0.1",
+      "updatedAt": "2026-03-30T16:20:00Z"
+    },
+    {
+      "identifier": "urn:air:contoso.com:catalog:engineering",
+      "displayName": "Engineering Department Sub-Catalog",
+      "type": "application/ai-catalog+json",
+      "url": "https://ard.contoso.com/catalogs/engineering.json",
+      "description": "Nested catalog of additional CI/CD, observability, and internal deployment agents owned by Engineering."
+    },
+    {
+      "identifier": "urn:air:contoso.com:registry:internal",
+      "displayName": "Contoso Internal Agent Registry",
+      "type": "application/ai-registry+json",
+      "url": "https://ard.contoso.com/api/v1/",
+      "description": "Dynamic REST search interface for all approved Contoso internal agentic resources.",
+      "tags": ["registry", "search", "dynamic"]
+    }
+  ]
+}

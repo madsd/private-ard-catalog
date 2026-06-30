@@ -1,0 +1,109 @@
+name: Build and Deploy to Azure Container Apps
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+
+# OIDC federated login to Azure (no stored client secret).
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  # Override these via repository Variables (Settings -> Secrets and variables -> Actions -> Variables).
+  AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP || 'rg-ard-catalog' }}
+  AZURE_LOCATION: ${{ vars.AZURE_LOCATION || 'westeurope' }}
+  IMAGE_REPOSITORY: ard-catalog
+  APP_NAME: ard-catalog
+
+jobs:
+  ci:
+    name: Test & build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  deploy:
+    name: Provision & deploy
+    runs-on: ubuntu-latest
+    needs: ci
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Ensure resource group
+        run: |
+          az group create \
+            --name "$AZURE_RESOURCE_GROUP" \
+            --location "$AZURE_LOCATION" \
+            --output none
+
+      - name: Deploy core infrastructure (Bicep)
+        run: |
+          outputs=$(az deployment group create \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --name "ard-core-${{ github.run_number }}" \
+            --template-file infra/core.bicep \
+            --parameters location="$AZURE_LOCATION" \
+            --query properties.outputs -o json)
+          echo "ACR_NAME=$(echo "$outputs" | jq -r .acrName.value)" >> "$GITHUB_ENV"
+          echo "ACR_LOGIN_SERVER=$(echo "$outputs" | jq -r .acrLoginServer.value)" >> "$GITHUB_ENV"
+          echo "ENVIRONMENT_ID=$(echo "$outputs" | jq -r .environmentId.value)" >> "$GITHUB_ENV"
+          echo "IDENTITY_ID=$(echo "$outputs" | jq -r .identityId.value)" >> "$GITHUB_ENV"
+
+      - name: Build & push image in ACR
+        run: |
+          az acr build \
+            --registry "$ACR_NAME" \
+            --image "$IMAGE_REPOSITORY:${{ github.sha }}" \
+            --image "$IMAGE_REPOSITORY:latest" \
+            --file Dockerfile .
+
+      - name: Deploy Container App (Bicep)
+        id: app
+        run: |
+          outputs=$(az deployment group create \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --name "ard-app-${{ github.run_number }}" \
+            --template-file infra/app.bicep \
+            --parameters \
+              location="$AZURE_LOCATION" \
+              appName="$APP_NAME" \
+              environmentId="$ENVIRONMENT_ID" \
+              identityId="$IDENTITY_ID" \
+              registryServer="$ACR_LOGIN_SERVER" \
+              containerImage="$ACR_LOGIN_SERVER/$IMAGE_REPOSITORY:${{ github.sha }}" \
+            --query properties.outputs -o json)
+          echo "appUrl=$(echo "$outputs" | jq -r .appUrl.value)" >> "$GITHUB_OUTPUT"
+          echo "dashboardUrl=$(echo "$outputs" | jq -r .dashboardUrl.value)" >> "$GITHUB_OUTPUT"
+          echo "catalogUrl=$(echo "$outputs" | jq -r .catalogUrl.value)" >> "$GITHUB_OUTPUT"
+
+      - name: Summary
+        run: |
+          {
+            echo "## ARD Catalog deployed :rocket:"
+            echo ""
+            echo "| Resource | URL |"
+            echo "| --- | --- |"
+            echo "| App | ${{ steps.app.outputs.appUrl }} |"
+            echo "| Dashboard | ${{ steps.app.outputs.dashboardUrl }} |"
+            echo "| Catalog manifest | ${{ steps.app.outputs.catalogUrl }} |"
+            echo "| Search endpoint | ${{ steps.app.outputs.appUrl }}/api/v1/search |"
+          } >> "$GITHUB_STEP_SUMMARY"
