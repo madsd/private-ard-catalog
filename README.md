@@ -120,19 +120,49 @@ secret), then:
 
 ### One-time setup
 
-Create an Entra app / user-assigned identity with a **federated credential** for
-this repo and grant it **Contributor** + **User Access Administrator** (the
-latter is needed for the AcrPull role assignment) on the target subscription or
-resource group. See
-[Azure login with OIDC](https://learn.microsoft.com/azure/developer/github/connect-from-azure-openid-connect).
+Authentication uses a **User-Assigned Managed Identity** with a GitHub OIDC
+federated credential — no client secrets are ever stored. Because the deploy job
+runs in the `production` environment, the federated credential subject **must**
+be the environment subject (not a branch ref):
 
-Add repository **Secrets**:
+```bash
+RG=rg-ard-catalog; LOC=westeurope; IDN=id-ard-deploy-gh
+SUB=<subscription-id>; REPO=madsd/private-ard-catalog
 
-| Secret | Description |
+az group create -n "$RG" -l "$LOC"
+az identity create -g "$RG" -n "$IDN" -l "$LOC"
+OID=$(az identity show -g "$RG" -n "$IDN" --query principalId -o tsv)
+
+az identity federated-credential create --identity-name "$IDN" -g "$RG" \
+  --name github-env-production \
+  --issuer https://token.actions.githubusercontent.com \
+  --subject "repo:$REPO:environment:production" \
+  --audiences api://AzureADTokenExchange
+
+# Contributor to provision; User Access Administrator for core.bicep's AcrPull role assignment
+az role assignment create --assignee-object-id "$OID" --assignee-principal-type ServicePrincipal \
+  --role Contributor --scope "/subscriptions/$SUB/resourceGroups/$RG"
+az role assignment create --assignee-object-id "$OID" --assignee-principal-type ServicePrincipal \
+  --role "User Access Administrator" --scope "/subscriptions/$SUB/resourceGroups/$RG"
+```
+
+> The deploy identity above is **separate** from the runtime identity that
+> `core.bicep` creates for the Container App's ACR pull — don't conflate them.
+
+Add repository **Secrets** (these are non-secret identifiers — OIDC carries no
+password — but the workflow reads them from `secrets.*`):
+
+| Secret | Value source |
 | --- | --- |
-| `AZURE_CLIENT_ID` | Client ID of the federated app/identity |
-| `AZURE_TENANT_ID` | Entra tenant ID |
-| `AZURE_SUBSCRIPTION_ID` | Target subscription ID |
+| `AZURE_CLIENT_ID` | `az identity show -g $RG -n $IDN --query clientId -o tsv` |
+| `AZURE_TENANT_ID` | `az account show --query tenantId -o tsv` |
+| `AZURE_SUBSCRIPTION_ID` | `az account show --query id -o tsv` |
+
+```bash
+gh secret set AZURE_CLIENT_ID --body "$(az identity show -g $RG -n $IDN --query clientId -o tsv)" -R "$REPO"
+gh secret set AZURE_TENANT_ID --body "$(az account show --query tenantId -o tsv)" -R "$REPO"
+gh secret set AZURE_SUBSCRIPTION_ID --body "$(az account show --query id -o tsv)" -R "$REPO"
+```
 
 Optional repository **Variables** (defaults shown):
 
@@ -142,6 +172,21 @@ Optional repository **Variables** (defaults shown):
 | `AZURE_LOCATION` | `westeurope` |
 
 The workflow run summary prints the app, dashboard, catalog, and search URLs.
+
+### Hosting plan & scaling
+
+Azure Container Apps has no "Express" SKU. It offers three workload-profile
+types — **Consumption** (serverless, scale-to-zero, pay-per-use), **Dedicated**
+(reserved compute), and **Flex** (preview). This server uses the default
+**Consumption** environment (`core.bicep` sets no workload profile), which is the
+lightweight/serverless option.
+
+`app.bicep` exposes `minReplicas`/`maxReplicas` (default `1`/`1`). The single
+pinned replica keeps the in-app dashboard's in-memory counters coherent. For
+true serverless scale-to-zero, deploy with `minReplicas=0` (and optionally a
+higher `maxReplicas`) — accepting that idle scale-down resets the in-memory
+dashboard and adds cold-start latency. Log Analytics remains the durable,
+cross-replica usage record either way.
 
 ## Pointing an ARD client / Agent Finder at it
 

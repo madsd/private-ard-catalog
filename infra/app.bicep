@@ -30,6 +30,22 @@ param tags object = {
   managedBy: 'bicep'
 }
 
+@description('''
+Minimum replica count. Defaults to 1 so the in-app dashboard's in-memory
+counters stay coherent. Set to 0 for true serverless scale-to-zero on the
+Consumption plan (the lightweight/"express" option) — note that idle scale-down
+resets the in-memory dashboard and adds cold-start latency; Log Analytics
+remains the durable record of usage.
+''')
+@minValue(0)
+@maxValue(30)
+param minReplicas int = 1
+
+@description('Maximum replica count. Keep at 1 to guarantee coherent dashboard counters; raise it (with minReplicas 0) for elastic serverless scaling.')
+@minValue(1)
+@maxValue(30)
+param maxReplicas int = 1
+
 resource app 'Microsoft.App/containerApps@2024-03-01' = {
   name: appName
   location: location
@@ -99,8 +115,8 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
         }
       ]
       scale: {
-        minReplicas: 1
-        maxReplicas: 1
+        minReplicas: minReplicas
+        maxReplicas: maxReplicas
       }
     }
   }
